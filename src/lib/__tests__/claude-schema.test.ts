@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { z } from "zod";
-import { claudeJsonFormat, toClaudeJsonSchema } from "../claude-schema";
+import { ClaudeJsonError, claudeJsonFormat, extractJson, toClaudeJsonSchema } from "../claude-schema";
 
 describe("claude-schema", () => {
   it("strips constraints the API rejects and closes every object", () => {
@@ -25,5 +25,29 @@ describe("claude-schema", () => {
     const fmt = claudeJsonFormat(z.object({ ok: z.boolean() }));
     expect(fmt.type).toBe("json_schema");
     expect(fmt.schema.type).toBe("object");
+  });
+});
+
+describe("extractJson", () => {
+  it("parses a clean reply as is", () => {
+    expect(extractJson(' {"a": 1} ')).toEqual({ a: 1 });
+  });
+
+  it("ignores text after the first complete value instead of failing", () => {
+    const reply = '{"rankedReviewers": [{"name": "A {B}"}]}\n\nNote: I scored every candidate.';
+    expect(() => JSON.parse(reply)).toThrow(/non-whitespace character after JSON/);
+    expect(extractJson(reply)).toEqual({ rankedReviewers: [{ name: "A {B}" }] });
+    expect(extractJson('{"a": 1}{"a": 2}')).toEqual({ a: 1 });
+  });
+
+  it("reads JSON inside code fences or after prose", () => {
+    expect(extractJson('Here you go:\n```json\n{"keywords": ["x"]}\n```')).toEqual({ keywords: ["x"] });
+    expect(extractJson('See [1]. Answer: {"ok": true, "s": "quote \\" and } brace"}')).toEqual({ ok: true, s: 'quote " and } brace' });
+  });
+
+  it("throws a readable error when there is no complete value", () => {
+    expect(() => extractJson('{"rankedReviewers": [{"name": "A"')).toThrow(ClaudeJsonError);
+    expect(() => extractJson('{"rankedReviewers": [{"name": "A"')).toThrow("Claude's reply was incomplete or not in the expected format");
+    expect(() => extractJson("   ")).toThrow("Claude's reply was empty");
   });
 });

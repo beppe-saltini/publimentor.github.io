@@ -104,6 +104,12 @@ describe("Claude layer", () => {
     expect(parseClaudeVerdict('{"deceased": "unknown", "confidence": "high", "evidence": []}')?.possiblyDeceased).toBe(false);
     expect(parseClaudeVerdict("no json here")).toBeNull();
   });
+
+  it("reads the verdict when a web-search reply adds text with braces after it", () => {
+    const reply = '{"deceased": true, "confidence": "medium", "evidence": [{"title": "In memoriam", "url": "https://u.edu/m", "snippet": "x"}]}\nSources: {1} u.edu, {2} news';
+    expect(JSON.parse.bind(null, reply)).toThrow(/non-whitespace/);
+    expect(parseClaudeVerdict(reply)?.possiblyDeceased).toBe(true);
+  });
 });
 
 describe("display order", () => {

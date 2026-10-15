@@ -14,7 +14,7 @@ import { z } from "zod";
 import { resilientFetch, circuitBreakers } from "@/lib/resilience";
 import { logger } from "@/lib/logger";
 import { ANTHROPIC_PRIMARY_MODEL, ANTHROPIC_SUGGEST_MODEL, isRefusal, responseText } from "@/lib/anthropic-models";
-import { claudeJsonFormat } from "@/lib/claude-schema";
+import { claudeJsonFormat, extractJson } from "@/lib/claude-schema";
 
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
 const ANTHROPIC_API_URL = "https://api.anthropic.com/v1/messages";
@@ -255,15 +255,7 @@ Respond with ONLY a valid JSON object:
       return null;
     }
 
-    // Parse JSON from response
-    let jsonStr = content;
-    if (content.includes("```json")) {
-      jsonStr = content.split("```json")[1].split("```")[0].trim();
-    } else if (content.includes("```")) {
-      jsonStr = content.split("```")[1].split("```")[0].trim();
-    }
-
-    const parsed = JSON.parse(jsonStr);
+    const parsed = extractJson(content);
 
     // SECURITY: Validate LLM output against schema to prevent
     // malformed or injected data from propagating through the app
@@ -418,15 +410,8 @@ Include every candidate, even those with a low score — the editor decides. Ord
       throw new LLMCallError(`${ANTHROPIC_PRIMARY_MODEL} returned no text (stop_reason=${(data as { stop_reason?: string }).stop_reason ?? "unknown"})`);
     }
 
-    // Parse JSON from response (handle markdown code blocks)
-    let jsonStr = content;
-    if (content.includes("```json")) {
-      jsonStr = content.split("```json")[1].split("```")[0].trim();
-    } else if (content.includes("```")) {
-      jsonStr = content.split("```")[1].split("```")[0].trim();
-    }
-
-    const parsed = JSON.parse(jsonStr);
+    // The first complete JSON value; code fences or trailing text cannot break the parse
+    const parsed = extractJson(content);
 
     // SECURITY: Validate LLM output against schema
     const validated = llmRankingResultSchema.safeParse(parsed);
@@ -439,7 +424,10 @@ Include every candidate, even those with a low score — the editor decides. Ord
   } catch (error) {
     if (error instanceof LLMCallError) throw error;
     logger.error("[LLM] Error calling Claude API", error);
-    throw new LLMCallError(error instanceof Error ? error.message : "Claude call failed");
+    // A parser message ("Unexpected non-whitespace character after JSON…") means nothing to an editor
+    const message =
+      error instanceof SyntaxError ? "Claude's reply could not be read" : error instanceof Error ? error.message : "Claude call failed";
+    throw new LLMCallError(message);
   }
 }
 
@@ -615,14 +603,7 @@ Order journals by best fit first. Use the exact official journal name as it appe
       return null;
     }
 
-    let jsonStr = content;
-    if (content.includes("```json")) {
-      jsonStr = content.split("```json")[1].split("```")[0].trim();
-    } else if (content.includes("```")) {
-      jsonStr = content.split("```")[1].split("```")[0].trim();
-    }
-
-    const parsed = JSON.parse(jsonStr);
+    const parsed = extractJson(content);
 
     const validated = llmJournalSuggestionResultSchema.safeParse(parsed);
     if (!validated.success) {

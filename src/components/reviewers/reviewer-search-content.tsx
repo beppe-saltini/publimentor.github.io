@@ -24,7 +24,12 @@ import { COIBadge, getCardBorderClass } from "./coi-badge";
 import { COIDetails, type ReviewerConflict } from "./coi-details";
 import { ReputationDetails } from "./reputation-details";
 import { DeceasedNotice } from "./deceased-notice";
-import { readNdjson, type DiscoveryEvent } from "@/lib/reviewers/discovery-stream";
+import {
+  readNdjson,
+  readReviewerJson,
+  StreamInterruptedError,
+  type DiscoveryEvent,
+} from "@/lib/reviewers/discovery-stream";
 import type { ConflictSeverity } from "./coi-badge";
 import type {
   EmailConfidence,
@@ -166,6 +171,8 @@ interface DiscoverySummary {
   searchStrategy?: string;
   /** "scored" when every reviewer has a relevance score; otherwise a human-readable reason */
   rankingStatus?: string;
+  /** Set when the search stopped early (time limit, cut-off reply) and these are partial results */
+  timeLimitNote?: string;
   emailMetrics?: {
     emailsFound: number;
     emailsMissing: number;
@@ -984,11 +991,10 @@ export function ReviewerSearchContent({
         }),
       });
 
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "Failed to find reviewers");
-      }
+      const data = await readReviewerJson<{
+        reviewers?: Array<ReviewerCandidate & { email?: string | null }>;
+        coauthors?: CoauthorWarning[];
+      }>(response, "Failed to find reviewers");
 
       const incoming: ReviewerCandidate[] = (data.reviewers || []).map(
         (r: ReviewerCandidate & { email?: string | null }) => ({
@@ -1005,7 +1011,7 @@ export function ReviewerSearchContent({
       setCandidateReviewers(sorted);
       setCoauthorWarnings(data.coauthors || []);
 
-      if (selectedManuscriptId && data.reviewers?.length > 0) {
+      if (selectedManuscriptId && incoming.length > 0) {
         try {
           const mapped = sorted.map((r) => ({
             name: r.name,
@@ -1038,8 +1044,8 @@ export function ReviewerSearchContent({
             ].filter(Boolean);
             toast.success(
               flags.length > 0
-                ? `Found ${data.reviewers.length} reviewers — ${flags.join(", ")}`
-                : `Found ${data.reviewers.length} potential reviewers — ${saveData.saved} saved to manuscript`
+                ? `Found ${incoming.length} reviewers — ${flags.join(", ")}`
+                : `Found ${incoming.length} potential reviewers — ${saveData.saved} saved to manuscript`
             );
           } else {
             toast.error(`Failed to save reviewers: ${saveData.error || saveRes.statusText}`);
@@ -1050,7 +1056,7 @@ export function ReviewerSearchContent({
         }
       } else {
         toast.success(
-          `Found ${data.reviewers.length} potential reviewers from PubMed and OpenAlex`
+          `Found ${incoming.length} potential reviewers from PubMed and OpenAlex`
         );
       }
     } catch (error) {
@@ -1106,7 +1112,7 @@ export function ReviewerSearchContent({
     try {
       const response = await fetch("/api/reviewers/discover", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Accept: "application/x-ndjson" },
         signal: controller.signal,
         body: JSON.stringify({
           manuscriptId: selectedManuscriptId || undefined,
@@ -1136,14 +1142,16 @@ export function ReviewerSearchContent({
       });
 
       if (!response.ok) {
-        const err = await response.json().catch(() => ({}));
-        throw new Error(err.error || "Failed to discover reviewers");
+        await readReviewerJson(response, "Failed to discover reviewers");
+        throw new Error("Failed to discover reviewers");
       }
 
       let data: DiscoveryResult | null = null;
       let incoming: AdvancedReviewer[] = [];
       let sorted: AdvancedReviewer[] = [];
       let cancelledEarly = false;
+      /** Why the stream stopped before its final result, when the reviewers found so far are kept */
+      let interruptedNote: string | null = null;
       const isStream = response.headers.get("content-type")?.includes("application/x-ndjson");
 
       if (isStream && response.body) {
@@ -1166,23 +1174,36 @@ export function ReviewerSearchContent({
             }
           }
         } catch (err) {
-          if (!controller.signal.aborted) throw err;
-          cancelledEarly = true;
+          if (controller.signal.aborted) cancelledEarly = true;
+          else if (err instanceof StreamInterruptedError && sorted.length > 0) interruptedNote = err.message;
+          else throw err;
         }
-        if (!data && !cancelledEarly) throw new Error("The search ended before any results arrived");
+        if (!data && !cancelledEarly && !interruptedNote) {
+          if (sorted.length === 0) throw new Error("The search ended before any results arrived");
+          interruptedNote = "The search stopped before it finished.";
+        }
+        if (interruptedNote) {
+          const note = `${interruptedNote} These are the reviewers found by then; some checks did not run.`;
+          setDiscoveryResult((prev) => (prev ? { ...prev, summary: { ...prev.summary, timeLimitNote: note } } : prev));
+        }
       } else {
-        data = (await response.json()) as DiscoveryResult;
+        data = await readReviewerJson<DiscoveryResult>(response, "Failed to discover reviewers");
         ({ incoming, sorted } = applySnapshot(data.reviewers || []));
         data = { ...data, reviewers: sorted };
         setDiscoveryResult(data);
       }
 
+      const partial = cancelledEarly || interruptedNote !== null;
       if (cancelledEarly) {
         toast.info(
           sorted.length > 0
             ? `Search cancelled — keeping the ${sorted.length} reviewers found so far (some checks did not run)`
             : "Search cancelled"
         );
+      } else if (interruptedNote) {
+        toast.warning(`${interruptedNote} Keeping the ${sorted.length} reviewers found so far (some checks did not run).`);
+      } else if (data?.summary.timeLimitNote) {
+        toast.warning(data.summary.timeLimitNote);
       }
 
       const msId = selectedManuscriptId;
@@ -1222,7 +1243,7 @@ export function ReviewerSearchContent({
           const saveData = await saveRes.json();
           if (saveRes.ok) {
             await loadPersistedReviewers(msId);
-            if (!cancelledEarly) {
+            if (!partial) {
               toast.success(
                 `Added ${revCount} reviewers (${sorted.length} total) from ${countryCount} countries — ${saveData.saved} saved`
               );
@@ -1234,7 +1255,7 @@ export function ReviewerSearchContent({
           console.error("[AutoSave] Save error:", err);
           toast.error("Found reviewers but failed to save them to the manuscript");
         }
-      } else if (!cancelledEarly) {
+      } else if (!partial) {
         toast.success(
           `Found ${revCount} senior reviewers from ${countryCount} countries`
         );
@@ -1852,6 +1873,11 @@ export function ReviewerSearchContent({
                       {discoveryResult.summary.rankingStatus && discoveryResult.summary.rankingStatus !== "scored" && (
                         <p className="text-sm mt-2 text-amber-700" role="status">
                           ⚠ {discoveryResult.summary.rankingStatus}
+                        </p>
+                      )}
+                      {discoveryResult.summary.timeLimitNote && (
+                        <p className="text-sm mt-2 text-amber-700" role="status">
+                          ⚠ {discoveryResult.summary.timeLimitNote}
                         </p>
                       )}
                       <div className="flex gap-2 mt-2 flex-wrap">

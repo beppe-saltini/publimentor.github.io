@@ -3,7 +3,15 @@ import { auth } from "@/lib/auth";
 import { searchPubMed, fetchPubMedArticles, PubMedArticle } from "@/lib/pubmed";
 import { parseAuthorList } from "@/lib/author-parser";
 import { suggestReviewersWithLLM, rankReviewersWithLLM, matchRankedReviewers } from "@/lib/llm";
-import { ndjsonResponse, type Emit } from "@/lib/reviewers/discovery-stream";
+import {
+  ndjsonResponse,
+  jsonResultResponse,
+  wantsNdjson,
+  discoveryTimeBudgetMs,
+  timeLimitNote,
+  type DiscoveryStage,
+  type Emit,
+} from "@/lib/reviewers/discovery-stream";
 import { findAccessibleManuscript } from "@/lib/manuscript-access";
 import { getResolvedManuscriptAuthors, authorRole, type ResolvedAuthor } from "@/lib/manuscript/author-identities";
 import { prisma } from "@/lib/prisma";
@@ -222,7 +230,9 @@ export async function POST(request: Request) {
     }
 
     const userId = session.user.id;
-    return ndjsonResponse((emit, signal) => runDiscovery(userId, params, emit, signal), request.signal);
+    const work = (emit: Emit, signal: AbortSignal) => runDiscovery(userId, params, emit, signal);
+    // Tabs still running the page from before streaming expect one JSON document
+    return wantsNdjson(request) ? ndjsonResponse(work, request.signal) : jsonResultResponse(work, request.signal);
   } catch (error) {
     console.error("Error starting reviewer discovery:", error);
     return NextResponse.json({ error: "Failed to discover reviewers" }, { status: 500 });
@@ -238,10 +248,13 @@ const STAGE_LABELS = {
 } as const;
 
 async function runDiscovery(userId: string, params: DiscoverParams, emit: Emit, signal: AbortSignal): Promise<void> {
+  /** Set once the final event went out (normally, or early at the time budget); later stages then stop. */
+  let finished = false;
   const cancelled = () => {
     if (signal.aborted) console.log("[Discover] Cancelled by the client");
-    return signal.aborted;
+    return signal.aborted || finished;
   };
+  let timeBudget: ReturnType<typeof setTimeout> | undefined;
   try {
     // Sanitize keyword inputs
     const sanitizedPrimary = params.primaryKeywords.map(k => sanitizeString(k));
@@ -285,6 +298,8 @@ async function runDiscovery(userId: string, params: DiscoverParams, emit: Emit, 
     const suggestionNotes = new Map<string, { reasoning: string; expertise: string[]; seniority: string }>();
 
     let rankingStatus: string | undefined;
+    let stage: DiscoveryStage = "suggest";
+    let timeLimitMessage: string | undefined;
     const buildSummary = () => {
       for (const c of candidates) {
         if (c.firstName && !c.inferredGender) c.inferredGender = openAlex.inferGender(c.firstName);
@@ -321,6 +336,7 @@ async function runDiscovery(userId: string, params: DiscoverParams, emit: Emit, 
         searchStrategy: searchStrategy || undefined,
         caveats: caveats.length > 0 ? caveats : undefined,
         rankingStatus,
+        timeLimitNote: timeLimitMessage,
         dataSources: {
           semanticScholar: candidates.filter(c => c.sources.includes("SemanticScholar")).length,
           openAlex: candidates.filter(c => c.sources.includes("OpenAlex")).length,
@@ -334,10 +350,52 @@ async function runDiscovery(userId: string, params: DiscoverParams, emit: Emit, 
       const score = (c: ReviewerCandidate) => c.llmAnalysis?.relevanceScore ?? -1;
       candidates.sort((a, b) => rank(a) - rank(b) || score(b) - score(a));
     };
-    const snapshot = (stage: keyof typeof STAGE_LABELS) => {
+    const snapshot = (done: keyof typeof STAGE_LABELS) => {
+      if (finished) return;
       sortForDisplay();
-      emit({ event: "progress", stage, label: STAGE_LABELS[stage], reviewers: candidates, summary: buildSummary() });
+      emit({ event: "progress", stage: done, label: STAGE_LABELS[done], reviewers: candidates, summary: buildSummary() });
     };
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timeBudget);
+      sortForDisplay();
+      emit({
+        event: "done",
+        reviewers: candidates,
+        summary: buildSummary(),
+        disclaimer: llmUsed
+          ? `Claude AI suggested these ${candidates.length} reviewers based on its knowledge of the research field, then verified each against PubMed, Semantic Scholar, and OpenAlex. All require independent verification before invitation.`
+          : `These are automated suggestions from database search. All ${candidates.length} candidates require independent verification.`,
+        selectionCriteria: {
+          method: llmUsed ? "Claude AI suggested experts, verified with PubMed + enriched with Semantic Scholar/OpenAlex" : "OpenAlex/PubMed keyword search",
+          hIndexRange: params.minHIndex > 0 || params.maxHIndex < 100
+            ? `H-index ${params.minHIndex}-${params.maxHIndex}`
+            : "No H-index filter",
+          publications: `Verified ${params.yearsActive}-year publication history`,
+          seniorAuthor: params.requireSeniorAuthor ? "Senior author papers required" : "Not required",
+          verification: "PubMed, Semantic Scholar, OpenAlex, and Google Scholar links provided",
+        },
+      });
+    };
+    // Answer with what has been found before the platform stops the function mid-stream
+    timeBudget = setTimeout(() => {
+      if (finished || signal.aborted) return;
+      console.warn(`[Discover] Time budget reached during "${stage}" with ${candidates.length} candidates`);
+      if (candidates.length === 0) {
+        finished = true;
+        emit({
+          event: "error",
+          message: "The search reached its time limit before any reviewers were found. Please try again, perhaps with fewer keywords.",
+        });
+        return;
+      }
+      if (stage === "ranking") {
+        rankingStatus = "Relevance scores unavailable: the search reached its time limit before Claude finished scoring";
+      }
+      timeLimitMessage = timeLimitNote(stage);
+      finish();
+    }, discoveryTimeBudgetMs());
 
     // STEP 1: Use Claude as PRIMARY source to suggest reviewers
     if (params.useLLM) {
@@ -368,8 +426,9 @@ async function runDiscovery(userId: string, params: DiscoverParams, emit: Emit, 
         console.log(`[Discover] Claude suggested ${llmResult.reviewers.length} reviewers, verifying...`);
 
         // STEP 2: Verify each suggested reviewer with PubMed + enrich with Semantic Scholar/OpenAlex
+        stage = "verify";
         for (const suggested of llmResult.reviewers) {
-          if (candidates.length >= params.maxResults) break;
+          if (candidates.length >= params.maxResults || cancelled()) break;
 
           try {
             // Search PubMed for this author
@@ -654,6 +713,7 @@ async function runDiscovery(userId: string, params: DiscoverParams, emit: Emit, 
 
     // STEP 4: Fallback to direct database search if LLM didn't provide results
     if (candidates.length === 0) {
+      stage = "fallback";
       console.log("[Discover] Falling back to OpenAlex + PubMed search...");
       
       try {
@@ -950,6 +1010,7 @@ async function runDiscovery(userId: string, params: DiscoverParams, emit: Emit, 
     snapshot("candidates");
 
     // STEP 4.5: Score every candidate's relevance with Claude (against the manuscript when we have it)
+    stage = "ranking";
     if (candidates.length > 0) {
       rankingStatus = "Relevance scores unavailable: Claude returned no ranking";
       try {
@@ -1020,6 +1081,7 @@ async function runDiscovery(userId: string, params: DiscoverParams, emit: Emit, 
     snapshot("ranking");
 
     // STEP 5: Enrich any still-missing emails (ORCID, web search, profile pages)
+    stage = "emails";
     const needsEmail = candidates.filter((c) => !c.email).length;
     const hasEmailBefore = candidates.length - needsEmail;
     console.log(
@@ -1055,6 +1117,7 @@ async function runDiscovery(userId: string, params: DiscoverParams, emit: Emit, 
     snapshot("emails");
 
     // STEP 5.5: PubPeer + For Better Science integrity screening
+    stage = "screening";
     if (candidates.length > 0) {
       console.log(`[Discover] Reputation screening for ${candidates.length} reviewers...`);
       try {
@@ -1076,6 +1139,7 @@ async function runDiscovery(userId: string, params: DiscoverParams, emit: Emit, 
     snapshot("screening");
 
     // STEP 6: Run COI checks if authors are provided and checkCOI is enabled
+    stage = "coi";
     const authorsWithRoles = manuscriptAuthors.length > 0
       ? manuscriptAuthors.map((a) => ({ name: a.name, orcid: a.orcid, openAlexId: a.openAlexId || undefined, role: a.role }))
       : parsedAuthors.map((a, index) => ({ name: a.fullName, role: authorRole(index, parsedAuthors.length) }));
@@ -1112,28 +1176,15 @@ async function runDiscovery(userId: string, params: DiscoverParams, emit: Emit, 
     }
 
     if (cancelled()) return;
-    sortForDisplay();
-
-    emit({
-      event: "done",
-      reviewers: candidates,
-      summary: buildSummary(),
-      disclaimer: llmUsed 
-        ? `Claude AI suggested these ${candidates.length} reviewers based on its knowledge of the research field, then verified each against PubMed, Semantic Scholar, and OpenAlex. All require independent verification before invitation.`
-        : `These are automated suggestions from database search. All ${candidates.length} candidates require independent verification.`,
-      selectionCriteria: {
-        method: llmUsed ? "Claude AI suggested experts, verified with PubMed + enriched with Semantic Scholar/OpenAlex" : "OpenAlex/PubMed keyword search",
-        hIndexRange: params.minHIndex > 0 || params.maxHIndex < 100 
-          ? `H-index ${params.minHIndex}-${params.maxHIndex}` 
-          : "No H-index filter",
-        publications: `Verified ${params.yearsActive}-year publication history`,
-        seniorAuthor: params.requireSeniorAuthor ? "Senior author papers required" : "Not required",
-        verification: "PubMed, Semantic Scholar, OpenAlex, and Google Scholar links provided",
-      },
-    });
+    finish();
   } catch (error) {
     console.error("Error discovering reviewers:", error);
-    emit({ event: "error", message: "Failed to discover reviewers" });
+    if (!finished) {
+      finished = true;
+      emit({ event: "error", message: "Failed to discover reviewers" });
+    }
+  } finally {
+    clearTimeout(timeBudget);
   }
 }
 

@@ -10,6 +10,7 @@
 
 import { z } from "zod";
 import { ANTHROPIC_HAIKU_MODEL, responseText } from "@/lib/anthropic-models";
+import { extractJson } from "@/lib/claude-schema";
 import { googleSearchUrl, webSearch, type WebSearchHit, type WebSearchProvider } from "./web-search";
 import { isHighConfidencePersonMatch } from "./reputation-check";
 
@@ -228,10 +229,9 @@ const claudeVerdictSchema = z.object({
 });
 
 export function parseClaudeVerdict(text: string): { possiblyDeceased: boolean; evidence: DeceasedEvidence[] } | null {
-  const match = text.match(/\{[\s\S]*\}/);
-  if (!match) return null;
   try {
-    const parsed = claudeVerdictSchema.safeParse(JSON.parse(match[0]));
+    // First complete object only: web-search replies often add prose or citations after it
+    const parsed = claudeVerdictSchema.safeParse(extractJson(text));
     if (!parsed.success) return null;
     const v = parsed.data;
     return {
