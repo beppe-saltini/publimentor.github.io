@@ -21,6 +21,7 @@ import { COIDetails } from "./coi-details";
 import { ReputationDetails } from "./reputation-details";
 import { DeceasedNotice } from "./deceased-notice";
 import { emailSourceLabel } from "@/lib/reviewers/email-enrichment";
+import { AFFILIATION_SEPARATOR } from "@/lib/reviewers/reviewer-consolidation";
 import type { ReviewerDisplay } from "./reviewer-display";
 
 interface ReviewerDiscoveryCardProps {
@@ -65,13 +66,13 @@ export function ReviewerDiscoveryCard({
             </div>
             <div>
               <h4 className="font-semibold">{reviewer.name}</h4>
-              {affiliation && (
-                <p className="text-sm text-gray-500 flex items-center gap-1">
-                  <Building className="h-3 w-3" />
-                  {affiliation.slice(0, 60)}
-                  {affiliation.length > 60 ? "..." : ""}
+              {affiliation.split(AFFILIATION_SEPARATOR).filter(Boolean).map((aff) => (
+                <p key={aff} className="text-sm text-gray-500 flex items-center gap-1" title={aff}>
+                  <Building className="h-3 w-3 flex-shrink-0" />
+                  {aff.slice(0, 60)}
+                  {aff.length > 60 ? "..." : ""}
                 </p>
-              )}
+              ))}
             </div>
           </div>
           <div className="flex flex-col items-end gap-1">

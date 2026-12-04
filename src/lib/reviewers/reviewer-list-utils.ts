@@ -1,3 +1,10 @@
+import {
+  consolidateReviewers,
+  hideWeakMatches,
+  reviewerIdentityKey,
+  type ConsolidatableReviewer,
+} from "./reviewer-consolidation";
+
 export type ReviewerFlag = "up" | "down" | null;
 
 export type DbReviewerIndex = Record<string, { id: string; status: string }>;
@@ -13,18 +20,11 @@ export interface ExpertiseCoverageResult {
   uncoveredExpertise: string[];
 }
 
-export interface ReviewerWithName {
-  id: string;
-  name: string;
-  isNewThisRun?: boolean;
-  reputationSummary?: {
-    hasConcerns?: boolean;
-    deceased?: { possiblyDeceased?: boolean };
-  };
-}
+export type ReviewerWithName = ConsolidatableReviewer;
 
+/** Name key for matching reviewers: ignores punctuation, accents and case ("Sadiya S. Khan" = "Sadiya S Khan"). */
 export function normalizeReviewerName(name: string): string {
-  return name.trim().toLowerCase();
+  return reviewerIdentityKey(name);
 }
 
 export function computeExpertiseCoverage(
@@ -78,15 +78,27 @@ export function isReviewerRejected(
   return db?.status === "REJECTED";
 }
 
+/**
+ * Reviewers to show: not rejected, and no weak topical matches when better candidates
+ * exist (shortlisted reviewers always stay).
+ */
 export function filterActiveReviewers<T extends ReviewerWithName>(
   reviewers: T[],
   flags: Record<string, ReviewerFlag>,
   dbIndex: DbReviewerIndex
 ): T[] {
-  return reviewers.filter((r) => !isReviewerRejected(r, flags, dbIndex));
+  const active = reviewers.filter((r) => !isReviewerRejected(r, flags, dbIndex));
+  return hideWeakMatches(
+    active,
+    (r) => flags[r.id] === "up" || dbIndex[normalizeReviewerName(r.name)]?.status === "SHORTLISTED"
+  );
 }
 
-/** Merge by normalized name; incoming enriches existing, keeps stable DB id when present. */
+/**
+ * Merge by normalized name; incoming enriches existing, keeps stable DB id when present.
+ * Entries that turn out to be the same person (same e-mail, or same name up to
+ * punctuation) are then combined into one, listing every affiliation.
+ */
 export function mergeReviewerLists<T extends ReviewerWithName>(
   existing: T[],
   incoming: T[]
@@ -111,7 +123,7 @@ export function mergeReviewerLists<T extends ReviewerWithName>(
       isNewThisRun: r.isNewThisRun ?? prev.isNewThisRun,
     });
   }
-  return Array.from(merged.values());
+  return consolidateReviewers(Array.from(merged.values()));
 }
 
 export function tagNewReviewers<T extends ReviewerWithName>(

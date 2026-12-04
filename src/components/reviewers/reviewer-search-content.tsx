@@ -57,6 +57,7 @@ import {
   collectKnownReviewerNames,
   type DbReviewerIndex,
 } from "@/lib/reviewers/reviewer-list-utils";
+import { AFFILIATION_SEPARATOR, consolidateReviewers } from "@/lib/reviewers/reviewer-consolidation";
 
 interface ReviewerCandidate {
   id: string;
@@ -695,7 +696,7 @@ export function ReviewerSearchContent({
                   : r
               );
             }
-            const mergedList = Array.from(mergedMap.values()).map((r) => ({
+            const mergedList = consolidateReviewers(Array.from(mergedMap.values())).map((r) => ({
               ...r,
               isNewThisRun: false,
             }));
@@ -2167,12 +2168,12 @@ export function ReviewerSearchContent({
                             </div>
                             <div>
                               <h4 className="font-semibold text-sm">{reviewer.name}</h4>
-                              {reviewer.affiliation && (
-                                <p className="text-xs text-gray-500 flex items-center gap-1">
-                                  <Building className="h-3 w-3" />
-                                  {reviewer.affiliation}
+                              {(reviewer.affiliation || "").split(AFFILIATION_SEPARATOR).filter(Boolean).map((aff) => (
+                                <p key={aff} className="text-xs text-gray-500 flex items-center gap-1">
+                                  <Building className="h-3 w-3 flex-shrink-0" />
+                                  {aff}
                                 </p>
-                              )}
+                              ))}
                             </div>
                           </div>
                           <div className="flex flex-col items-end gap-1">

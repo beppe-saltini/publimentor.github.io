@@ -38,6 +38,7 @@ import {
   getClientIp,
   getUserAgent,
 } from "@/lib/security";
+import { consolidateReviewers, hideWeakMatches } from "@/lib/reviewers/reviewer-consolidation";
 
 export const dynamic = "force-dynamic";
 // Enrichment chains (OpenAlex, PubMed, e-mail lookup, deceased screen) can run for minutes;
@@ -1077,6 +1078,9 @@ async function runDiscovery(userId: string, params: DiscoverParams, emit: Emit, 
       }
     }
 
+    // One entry per person, and no weak topical matches when better candidates exist
+    candidates.splice(0, candidates.length, ...hideWeakMatches(consolidateReviewers(candidates)));
+
     if (cancelled()) return;
     snapshot("ranking");
 
@@ -1112,6 +1116,9 @@ async function runDiscovery(userId: string, params: DiscoverParams, emit: Emit, 
         batchMetrics.bySource
       );
     }
+
+    // E-mails found just now can reveal the same person under two names
+    candidates.splice(0, candidates.length, ...consolidateReviewers(candidates));
 
     if (cancelled()) return;
     snapshot("emails");

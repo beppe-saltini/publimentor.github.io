@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { findAccessibleManuscript } from "@/lib/manuscript-access";
+import { isSamePerson, mergeAffiliations } from "@/lib/reviewers/reviewer-consolidation";
 
 export const dynamic = "force-dynamic";
 
@@ -92,6 +93,13 @@ export async function POST(
       return NextResponse.json({ error: "Manuscript not found" }, { status: 404 });
     }
 
+    // Rows already saved, so a person saved earlier under a slightly different name
+    // ("Sadiya S Khan" vs "Sadiya S. Khan", or the same e-mail) is folded into this row
+    const existing = await prisma.manuscriptReviewer.findMany({
+      where: { manuscriptId: id },
+      select: { id: true, name: true, email: true, affiliation: true, status: true, assignedExpertise: true },
+    });
+
     const results = [];
     const errors: { name: string; error: string }[] = [];
     for (const reviewer of reviewers) {
@@ -101,6 +109,19 @@ export async function POST(
       }
 
       try {
+        const twins = existing.filter((e) => e.name !== reviewer.name && isSamePerson(e, reviewer));
+        const self = existing.find((e) => e.name === reviewer.name);
+        const affiliation = twins.length
+          ? mergeAffiliations(reviewer.affiliation || self?.affiliation, ...twins.map((t) => t.affiliation))
+          : reviewer.affiliation;
+        // An editor's decision on either row carries over: rejected wins, then shortlisted
+        const statuses = [self?.status, ...twins.map((t) => t.status)];
+        const keptStatus = statuses.includes("REJECTED") ? "REJECTED" : statuses.includes("SHORTLISTED") ? "SHORTLISTED" : null;
+        const expertise = Array.from(new Set(
+          [self, ...twins].flatMap((r) => (Array.isArray(r?.assignedExpertise) ? (r.assignedExpertise as string[]) : []))
+        ));
+        const fold = twins.length > 0;
+
         const upserted = await prisma.manuscriptReviewer.upsert({
           where: {
             manuscriptId_name: {
@@ -112,7 +133,7 @@ export async function POST(
             firstName: reviewer.firstName || undefined,
             lastName: reviewer.lastName || undefined,
             email: reviewer.email || undefined,
-            affiliation: reviewer.affiliation || undefined,
+            affiliation: affiliation || undefined,
             country: reviewer.country || undefined,
             hIndex: typeof reviewer.hIndex === "number" ? reviewer.hIndex : undefined,
             citationCount: typeof reviewer.citationCount === "number" ? reviewer.citationCount : undefined,
@@ -128,6 +149,8 @@ export async function POST(
             coiSummary: reviewer.coiSummary ?? undefined,
             reputationSummary: reviewer.reputationSummary ?? undefined,
             // Preserve SHORTLISTED / REJECTED when re-saving search results
+            ...(fold && keptStatus ? { status: keptStatus } : {}),
+            ...(fold && expertise.length ? { assignedExpertise: expertise } : {}),
           },
           create: {
             manuscriptId: id,
@@ -135,7 +158,7 @@ export async function POST(
             firstName: reviewer.firstName || null,
             lastName: reviewer.lastName || null,
             email: reviewer.email || null,
-            affiliation: reviewer.affiliation || null,
+            affiliation: affiliation || null,
             country: reviewer.country || null,
             hIndex: typeof reviewer.hIndex === "number" ? reviewer.hIndex : null,
             citationCount: typeof reviewer.citationCount === "number" ? reviewer.citationCount : null,
@@ -150,8 +173,25 @@ export async function POST(
             llmAnalysis: reviewer.llmAnalysis ?? null,
             coiSummary: reviewer.coiSummary ?? null,
             reputationSummary: reviewer.reputationSummary ?? null,
-            status: "SUGGESTED",
+            status: (fold && keptStatus) || "SUGGESTED",
+            ...(fold && expertise.length ? { assignedExpertise: expertise } : {}),
           },
+        });
+        if (fold) {
+          await prisma.manuscriptReviewer.deleteMany({
+            where: { manuscriptId: id, id: { in: twins.map((t) => t.id) } },
+          });
+        }
+        for (let i = existing.length - 1; i >= 0; i--) {
+          if (existing[i].name === reviewer.name || twins.includes(existing[i])) existing.splice(i, 1);
+        }
+        existing.push({
+          id: upserted.id,
+          name: upserted.name,
+          email: upserted.email,
+          affiliation: upserted.affiliation,
+          status: upserted.status,
+          assignedExpertise: upserted.assignedExpertise,
         });
         results.push(upserted);
       } catch (err) {
