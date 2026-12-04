@@ -1,9 +1,15 @@
 name: Anthropic model check
 
 # Alerts (via workflow failure -> GitHub notification email) when a Claude
-# model the app depends on is retired from the Anthropic API.
+# model the app depends on is deprecated or retired by Anthropic.
 # Context: in July 2026 claude-sonnet-4-20250514 was retired and every
-# manuscript upload silently failed with "Claude API error: 404".
+# manuscript upload silently failed with "Claude API error: 404"; on
+# 2026-11-30 claude-sonnet-4-5 was retired and reviewer search broke.
+#
+# Since 2026-12-04 the app switches to a live replacement by itself as soon
+# as a model is deprecated (src/lib/model-resolver.ts), so this check is the
+# reminder to update the defaults in src/lib/anthropic-models.ts. It fails as
+# soon as Anthropic announces a deprecation, weeks before the retirement.
 #
 # The model list is read from src/lib/anthropic-models.ts on the app branch,
 # so this check stays in sync with the code automatically.
@@ -47,15 +53,24 @@ jobs:
 
           failed=0
           for model in $models; do
-            code=$(curl -s -o /tmp/model-check.txt -w "%{http_code}" \
+            code=$(curl -s -o /tmp/model-check.json -w "%{http_code}" \
               "https://api.anthropic.com/v1/models/${model}" \
               -H "x-api-key: ${ANTHROPIC_API_KEY}" \
               -H "anthropic-version: 2023-06-01")
-            echo "${model} -> HTTP ${code}"
             if [ "$code" != "200" ]; then
-              echo "::error::Model ${model} is not available (HTTP ${code}). Manuscript processing will fail. Update src/lib/anthropic-models.ts or set the ANTHROPIC_*_MODEL env vars in Vercel."
-              cat /tmp/model-check.txt
+              echo "::error::Model ${model} is not available (HTTP ${code}). The app now uses a replacement automatically; update the default in src/lib/anthropic-models.ts (or the ANTHROPIC_*_MODEL env vars in Vercel)."
+              cat /tmp/model-check.json
               failed=1
+              continue
+            fi
+            # deprecated_at / retires_at are null until Anthropic announces a deprecation
+            dates=$(python3 -c 'import json; m = json.load(open("/tmp/model-check.json")); print(m.get("deprecated_at") or "", m.get("retires_at") or "")')
+            read -r deprecated retires <<< "$dates"
+            if [ -n "$deprecated" ]; then
+              echo "::error::Model ${model} was deprecated on ${deprecated} and retires on ${retires:-an unannounced date}. The app already switches to the newest live model in the same line; update the default in src/lib/anthropic-models.ts."
+              failed=1
+            else
+              echo "${model} -> OK (not deprecated)"
             fi
           done
           exit $failed
