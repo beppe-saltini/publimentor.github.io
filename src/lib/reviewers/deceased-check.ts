@@ -11,6 +11,7 @@
 import { z } from "zod";
 import { ANTHROPIC_HAIKU_MODEL, responseText } from "@/lib/anthropic-models";
 import { extractJson } from "@/lib/claude-schema";
+import { withLiveModel } from "@/lib/model-resolver";
 import { googleSearchUrl, webSearch, type WebSearchHit, type WebSearchProvider } from "./web-search";
 import { isHighConfidencePersonMatch } from "./reputation-check";
 
@@ -259,17 +260,19 @@ async function checkWithClaude(input: DeceasedCheckInput): Promise<{ possiblyDec
   const prompt = `Is the academic researcher ${who} deceased? Search the web for an obituary, "in memoriam" notice or death announcement about this specific person (not a namesake or relative). Use at most two searches.
 Respond with ONLY a JSON object: {"deceased": true | false | "unknown", "confidence": "high" | "medium" | "low", "evidence": [{"title": "...", "url": "...", "snippet": "..."}]}. Include evidence only for pages that clearly concern this researcher. Say "unknown" if nothing reliable is found.`;
   try {
-    const res = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
-      body: JSON.stringify({
-        model: ANTHROPIC_HAIKU_MODEL,
-        max_tokens: 1500,
-        tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 2 }],
-        messages: [{ role: "user", content: prompt }],
-      }),
-      signal: AbortSignal.timeout(60_000),
-    });
+    const { response: res } = await withLiveModel(ANTHROPIC_HAIKU_MODEL, apiKey, (model) =>
+      fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
+        body: JSON.stringify({
+          model,
+          max_tokens: 1500,
+          tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 2 }],
+          messages: [{ role: "user", content: prompt }],
+        }),
+        signal: AbortSignal.timeout(60_000),
+      })
+    );
     if (!res.ok) {
       console.error(`[Deceased] Claude search failed for ${input.name}: ${res.status} ${(await res.text()).slice(0, 200)}`);
       return null;

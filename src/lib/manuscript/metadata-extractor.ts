@@ -8,12 +8,10 @@ import {
   ANTHROPIC_PRIMARY_MODEL,
   responseText,
   ANTHROPIC_HAIKU_MODEL,
-  isModelNotFoundResponse,
-  resolveReplacementModel,
-  modelFamily,
 } from "@/lib/anthropic-models";
 import { z } from "zod";
 import { claudeJsonFormat } from "@/lib/claude-schema";
+import { withLiveModel } from "@/lib/model-resolver";
 
 // Structured-output schemas: the API guarantees the response matches them (the
 // sanitisers below still run on every field). Every field is required — the API caps
@@ -233,9 +231,8 @@ function prepareMetadataText(text: string, refStart: number): string {
 /**
  * Call Claude with the given prompt and max_tokens.
  *
- * If the configured model has been retired (404 model-not-found), this
- * automatically resolves the newest live model in the same family and
- * retries once, so manuscript processing survives model retirements.
+ * withLiveModel() swaps a deprecated or retired model for its live replacement
+ * (see model-resolver.ts), so manuscript processing survives model retirements.
  */
 async function callClaude(
   prompt: string,
@@ -259,21 +256,12 @@ async function callClaude(
       }),
     });
 
-  let response = await doRequest(model);
+  const { response } = await withLiveModel(model, ANTHROPIC_API_KEY, doRequest);
 
   if (!response.ok) {
     const errorBody = await response.text();
-    if (isModelNotFoundResponse(response.status, errorBody)) {
-      const replacement = await resolveReplacementModel(modelFamily(model), ANTHROPIC_API_KEY!);
-      if (replacement && replacement !== model) {
-        console.warn(`[MetadataExtractor] Model ${model} retired; retrying with ${replacement}`);
-        response = await doRequest(replacement);
-      }
-    }
-    if (!response.ok) {
-      console.error("[MetadataExtractor] API error: status", response.status, errorBody.slice(0, 200));
-      throw new Error(`Claude API error: ${response.status}`);
-    }
+    console.error("[MetadataExtractor] API error: status", response.status, errorBody.slice(0, 200));
+    throw new Error(`Claude API error: ${response.status}`);
   }
 
   const data = await response.json();

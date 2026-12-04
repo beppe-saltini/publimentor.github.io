@@ -16,6 +16,7 @@
 import { z } from "zod";
 import { ANTHROPIC_PRIMARY_MODEL, responseText, isRefusal } from "@/lib/anthropic-models";
 import { claudeJsonFormat } from "@/lib/claude-schema";
+import { withLiveModel } from "@/lib/model-resolver";
 
 export interface LlmJudgmentRequest {
   checkId: string;
@@ -80,17 +81,19 @@ export async function judgeWithClaude(requests: LlmJudgmentRequest[], options: L
   const fetchImpl = options.fetchImpl ?? fetch;
   const prompt = buildJudgmentPrompt(requests, options.maxExcerptChars ?? 8000);
   try {
-    const response = await fetchImpl(ANTHROPIC_API_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
-      body: JSON.stringify({
-        model: options.model ?? ANTHROPIC_PRIMARY_MODEL,
-        max_tokens: 4096,
-        output_config: { format: claudeJsonFormat(responseSchema) },
-        messages: [{ role: "user", content: prompt }],
-      }),
-      signal: AbortSignal.timeout(options.timeoutMs ?? 90_000),
-    });
+    const { response } = await withLiveModel(options.model ?? ANTHROPIC_PRIMARY_MODEL, apiKey, (model) =>
+      fetchImpl(ANTHROPIC_API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
+        body: JSON.stringify({
+          model,
+          max_tokens: 4096,
+          output_config: { format: claudeJsonFormat(responseSchema) },
+          messages: [{ role: "user", content: prompt }],
+        }),
+        signal: AbortSignal.timeout(options.timeoutMs ?? 90_000),
+      })
+    );
     if (!response.ok) return { judgments, error: `Claude API error ${response.status}` };
     const data: unknown = await response.json();
     if (isRefusal(data)) return { judgments, error: "Claude refused the request" };

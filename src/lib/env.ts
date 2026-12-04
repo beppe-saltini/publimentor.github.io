@@ -40,6 +40,7 @@ const optionalSchema = z.object({
   ANTHROPIC_SUGGEST_MODEL: z.string().optional(),
   ANTHROPIC_SUGGEST_FALLBACK_MODEL: z.string().optional(),
   ANTHROPIC_HAIKU_MODEL: z.string().optional(),
+  ANTHROPIC_MODEL_AUTO_UPGRADE: z.string().optional(),
 
   // --- Literature / web search ---
   OPENALEX_EMAIL: z.string().email().optional(),

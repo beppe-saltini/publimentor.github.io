@@ -21,6 +21,7 @@ import {
   responseText,
 } from "@/lib/anthropic-models";
 import { claudeJsonFormat, extractJson } from "@/lib/claude-schema";
+import { withLiveModel } from "@/lib/model-resolver";
 
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
 const ANTHROPIC_API_URL = "https://api.anthropic.com/v1/messages";
@@ -54,15 +55,15 @@ async function postToSuggestModel(
       { ...options, circuitBreaker: circuitBreakers.anthropic }
     );
 
-  const response = await send(ANTHROPIC_SUGGEST_MODEL);
+  const first = await withLiveModel(ANTHROPIC_SUGGEST_MODEL, ANTHROPIC_API_KEY, send);
   const fallback = ANTHROPIC_SUGGEST_FALLBACK_MODEL;
-  if (!response.ok || !fallback || fallback === ANTHROPIC_SUGGEST_MODEL || typeof response.clone !== "function") {
-    return { response, model: ANTHROPIC_SUGGEST_MODEL };
-  }
-  const data = await response.clone().json().catch(() => null);
-  if (!isRefusal(data)) return { response, model: ANTHROPIC_SUGGEST_MODEL };
-  logger.warn(`[LLM] ${ANTHROPIC_SUGGEST_MODEL} refused ${options.label}; retrying on ${fallback}`);
-  return { response: await send(fallback), model: fallback };
+  if (!first.response.ok || !fallback || typeof first.response.clone !== "function") return first;
+  const data = await first.response.clone().json().catch(() => null);
+  if (!isRefusal(data)) return first;
+  const second = await withLiveModel(fallback, ANTHROPIC_API_KEY, send);
+  if (second.model === first.model) return first;
+  logger.warn(`[LLM] ${first.model} refused ${options.label}; retried on ${second.model}`);
+  return second;
 }
 
 // ============================================================
@@ -556,28 +557,30 @@ Order journals by best fit first. Use the exact official journal name as it appe
   try {
     logger.info("[LLM] Asking Claude to suggest journals...");
 
-    const response = await resilientFetch(
-      ANTHROPIC_API_URL,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-api-key": ANTHROPIC_API_KEY,
-          "anthropic-version": "2023-06-01",
+    const { response } = await withLiveModel(ANTHROPIC_PRIMARY_MODEL, ANTHROPIC_API_KEY, (model) =>
+      resilientFetch(
+        ANTHROPIC_API_URL,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-api-key": ANTHROPIC_API_KEY ?? "",
+            "anthropic-version": "2023-06-01",
+          },
+          body: JSON.stringify({
+            model,
+            max_tokens: 16000,
+            output_config: { format: claudeJsonFormat(llmJournalSuggestionResultSchema) },
+            messages: [{ role: "user", content: prompt }],
+          }),
         },
-        body: JSON.stringify({
-          model: ANTHROPIC_PRIMARY_MODEL,
-          max_tokens: 16000,
-          output_config: { format: claudeJsonFormat(llmJournalSuggestionResultSchema) },
-          messages: [{ role: "user", content: prompt }],
-        }),
-      },
-      {
-        timeout: LLM_TIMEOUT_MS,
-        retry: LLM_RETRY,
-        circuitBreaker: circuitBreakers.anthropic,
-        label: "Anthropic/suggest-journals",
-      }
+        {
+          timeout: LLM_TIMEOUT_MS,
+          retry: LLM_RETRY,
+          circuitBreaker: circuitBreakers.anthropic,
+          label: "Anthropic/suggest-journals",
+        }
+      )
     );
 
     if (!response.ok) {
