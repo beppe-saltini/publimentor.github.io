@@ -13,7 +13,13 @@
 import { z } from "zod";
 import { resilientFetch, circuitBreakers } from "@/lib/resilience";
 import { logger } from "@/lib/logger";
-import { ANTHROPIC_PRIMARY_MODEL, ANTHROPIC_SUGGEST_MODEL, isRefusal, responseText } from "@/lib/anthropic-models";
+import {
+  ANTHROPIC_PRIMARY_MODEL,
+  ANTHROPIC_SUGGEST_FALLBACK_MODEL,
+  ANTHROPIC_SUGGEST_MODEL,
+  isRefusal,
+  responseText,
+} from "@/lib/anthropic-models";
 import { claudeJsonFormat, extractJson } from "@/lib/claude-schema";
 
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
@@ -23,6 +29,41 @@ const ANTHROPIC_API_URL = "https://api.anthropic.com/v1/messages";
 const LLM_TIMEOUT_MS = 120_000;
 /** Retry configuration for LLM calls */
 const LLM_RETRY = { maxAttempts: 3, initialDelay: 2000, maxDelay: 15_000 };
+
+/**
+ * POST a Messages request for a call about real, named researchers to
+ * ANTHROPIC_SUGGEST_MODEL. If that model refuses (stop_reason "refusal"), the same
+ * request is sent once to ANTHROPIC_SUGGEST_FALLBACK_MODEL and its response returned.
+ */
+async function postToSuggestModel(
+  body: Record<string, unknown>,
+  options: { timeout: number; retry: Record<string, number>; label: string }
+): Promise<{ response: Response; model: string }> {
+  const send = (model: string) =>
+    resilientFetch(
+      ANTHROPIC_API_URL,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-api-key": ANTHROPIC_API_KEY ?? "",
+          "anthropic-version": "2023-06-01",
+        },
+        body: JSON.stringify({ model, ...body }),
+      },
+      { ...options, circuitBreaker: circuitBreakers.anthropic }
+    );
+
+  const response = await send(ANTHROPIC_SUGGEST_MODEL);
+  const fallback = ANTHROPIC_SUGGEST_FALLBACK_MODEL;
+  if (!response.ok || !fallback || fallback === ANTHROPIC_SUGGEST_MODEL || typeof response.clone !== "function") {
+    return { response, model: ANTHROPIC_SUGGEST_MODEL };
+  }
+  const data = await response.clone().json().catch(() => null);
+  if (!isRefusal(data)) return { response, model: ANTHROPIC_SUGGEST_MODEL };
+  logger.warn(`[LLM] ${ANTHROPIC_SUGGEST_MODEL} refused ${options.label}; retrying on ${fallback}`);
+  return { response: await send(fallback), model: fallback };
+}
 
 // ============================================================
 // Prompt-injection sanitization
@@ -212,28 +253,13 @@ Respond with ONLY a valid JSON object:
   try {
     logger.info("[LLM] Asking Claude to suggest reviewers...");
     
-    const response = await resilientFetch(
-      ANTHROPIC_API_URL,
+    const { response } = await postToSuggestModel(
       {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-api-key": ANTHROPIC_API_KEY,
-          "anthropic-version": "2023-06-01",
-        },
-        body: JSON.stringify({
-          model: ANTHROPIC_SUGGEST_MODEL,
-          max_tokens: 16000,
-          output_config: { format: claudeJsonFormat(llmSuggestionResultSchema) },
-          messages: [{ role: "user", content: prompt }],
-        }),
+        max_tokens: 16000,
+        output_config: { format: claudeJsonFormat(llmSuggestionResultSchema) },
+        messages: [{ role: "user", content: prompt }],
       },
-      {
-        timeout: LLM_TIMEOUT_MS,
-        retry: LLM_RETRY,
-        circuitBreaker: circuitBreakers.anthropic,
-        label: "Anthropic/suggest",
-      }
+      { timeout: LLM_TIMEOUT_MS, retry: LLM_RETRY, label: "Anthropic/suggest" }
     );
 
     if (!response.ok) {
@@ -370,28 +396,13 @@ Include every candidate, even those with a low score — the editor decides. Ord
   try {
     logger.info("[LLM] Calling Claude API for reviewer ranking...");
     
-    const response = await resilientFetch(
-      ANTHROPIC_API_URL,
+    const { response, model } = await postToSuggestModel(
       {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-api-key": ANTHROPIC_API_KEY,
-          "anthropic-version": "2023-06-01",
-        },
-        body: JSON.stringify({
-          model: ANTHROPIC_SUGGEST_MODEL,
-          max_tokens: 16000,
-          output_config: { format: claudeJsonFormat(llmRankingResultSchema) },
-          messages: [{ role: "user", content: prompt }],
-        }),
+        max_tokens: 16000,
+        output_config: { format: claudeJsonFormat(llmRankingResultSchema) },
+        messages: [{ role: "user", content: prompt }],
       },
-      {
-        timeout: LLM_TIMEOUT_MS,
-        retry: LLM_RETRY,
-        circuitBreaker: circuitBreakers.anthropic,
-        label: "Anthropic/rank",
-      }
+      { timeout: LLM_TIMEOUT_MS, retry: LLM_RETRY, label: "Anthropic/rank" }
     );
 
     if (!response.ok) {
@@ -401,12 +412,12 @@ Include every candidate, even those with a low score — the editor decides. Ord
 
     const data = await response.json();
     if (isRefusal(data)) {
-      throw new LLMCallError(`${ANTHROPIC_PRIMARY_MODEL} refused the ranking request (stop_reason=refusal)`);
+      throw new LLMCallError(`${model} refused the ranking request (stop_reason=refusal)`);
     }
     const content = responseText(data);
 
     if (!content) {
-      throw new LLMCallError(`${ANTHROPIC_PRIMARY_MODEL} returned no text (stop_reason=${(data as { stop_reason?: string }).stop_reason ?? "unknown"})`);
+      throw new LLMCallError(`${model} returned no text (stop_reason=${(data as { stop_reason?: string }).stop_reason ?? "unknown"})`);
     }
 
     // The first complete JSON value; code fences or trailing text cannot break the parse
@@ -461,27 +472,12 @@ Write a concise 3-4 paragraph invitation that:
 Keep it professional but warm. Do not include subject line or sign-off placeholders.`;
 
   try {
-    const response = await resilientFetch(
-      ANTHROPIC_API_URL,
+    const { response } = await postToSuggestModel(
       {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-api-key": ANTHROPIC_API_KEY,
-          "anthropic-version": "2023-06-01",
-        },
-        body: JSON.stringify({
-          model: ANTHROPIC_SUGGEST_MODEL,
-          max_tokens: 4096,
-          messages: [{ role: "user", content: prompt }],
-        }),
+        max_tokens: 4096,
+        messages: [{ role: "user", content: prompt }],
       },
-      {
-        timeout: LLM_TIMEOUT_MS,
-        retry: { maxAttempts: 2, initialDelay: 1000 },
-        circuitBreaker: circuitBreakers.anthropic,
-        label: "Anthropic/invitation",
-      }
+      { timeout: LLM_TIMEOUT_MS, retry: { maxAttempts: 2, initialDelay: 1000 }, label: "Anthropic/invitation" }
     );
 
     if (!response.ok) {

@@ -33,15 +33,18 @@ export const ANTHROPIC_PRIMARY_MODEL =
 /**
  * Calls about real, named researchers: suggesting reviewers, scoring their relevance
  * from their publication records, drafting an invitation to one. Claude Opus 5.5
- * answers these with stop_reason "refusal" (verified in production 2026-10-07, with
- * and without structured output), which silently emptied every discovery search and
- * zeroed every relevance score. These calls use their own model: Claude Sonnet 4.5
- * until it was retired on 2026-11-30 (every suggestion, ranking and invitation call
- * then returned 404), now Claude Sonnet 5.5, which answers them normally (verified
- * 2026-12-04). Its responses can also start with a thinking block.
+ * refused these in production on 2026-10-07 (stop_reason "refusal"), so they ran on
+ * Sonnet 4.5 until its retirement on 2026-11-30 and then briefly on Sonnet 5.5. Opus
+ * answered the suggestion prompt normally when re-tested on 2026-12-04 and is the
+ * default again; any refusal is retried once on ANTHROPIC_SUGGEST_FALLBACK_MODEL
+ * (see postToSuggestModel in llm.ts), so a refusal can no longer empty a search.
  */
 export const ANTHROPIC_SUGGEST_MODEL =
-  cleanEnv(process.env.ANTHROPIC_SUGGEST_MODEL) || "claude-sonnet-5-5";
+  cleanEnv(process.env.ANTHROPIC_SUGGEST_MODEL) || "claude-opus-5-5";
+
+/** Answers the researcher calls when ANTHROPIC_SUGGEST_MODEL refuses them. */
+export const ANTHROPIC_SUGGEST_FALLBACK_MODEL =
+  cleanEnv(process.env.ANTHROPIC_SUGGEST_FALLBACK_MODEL) || "claude-sonnet-5-5";
 
 /** Fast/cheap model: reference parsing, keyword suggestions. */
 export const ANTHROPIC_HAIKU_MODEL =
