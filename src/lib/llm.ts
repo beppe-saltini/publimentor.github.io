@@ -224,7 +224,6 @@ Respond with ONLY a valid JSON object:
         body: JSON.stringify({
           model: ANTHROPIC_SUGGEST_MODEL,
           max_tokens: 16000,
-          // Sonnet 4.5 does not accept output_config.effort
           output_config: { format: claudeJsonFormat(llmSuggestionResultSchema) },
           messages: [{ role: "user", content: prompt }],
         }),

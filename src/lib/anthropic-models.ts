@@ -35,11 +35,13 @@ export const ANTHROPIC_PRIMARY_MODEL =
  * from their publication records, drafting an invitation to one. Claude Opus 5.5
  * answers these with stop_reason "refusal" (verified in production 2026-10-07, with
  * and without structured output), which silently emptied every discovery search and
- * zeroed every relevance score. Claude Sonnet 4.5 answers normally, so these calls
- * use their own model. It does not accept output_config.effort.
+ * zeroed every relevance score. These calls use their own model: Claude Sonnet 4.5
+ * until it was retired on 2026-11-30 (every suggestion, ranking and invitation call
+ * then returned 404), now Claude Sonnet 5.5, which answers them normally (verified
+ * 2026-12-04). Its responses can also start with a thinking block.
  */
 export const ANTHROPIC_SUGGEST_MODEL =
-  cleanEnv(process.env.ANTHROPIC_SUGGEST_MODEL) || "claude-sonnet-4-5";
+  cleanEnv(process.env.ANTHROPIC_SUGGEST_MODEL) || "claude-sonnet-5-5";
 
 /** Fast/cheap model: reference parsing, keyword suggestions. */
 export const ANTHROPIC_HAIKU_MODEL =
