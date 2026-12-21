@@ -14,7 +14,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { LogOut, User, Search, AlertTriangle, FileText, Shield, ShieldCheck, CheckSquare } from "lucide-react";
+import { LogOut, User, Search, AlertTriangle, FileText, Shield, ShieldCheck, CheckSquare, FilePenLine } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface SimpleShellProps {
@@ -27,6 +27,7 @@ const NAV_ITEMS = [
   { href: "/dashboard/editor/integrity", label: "Integrity", icon: Shield },
   { href: "/dashboard/editor/format", label: "Format", icon: CheckSquare },
   { href: "/dashboard/editor/ethics", label: "Ethics", icon: ShieldCheck },
+  { href: "/dashboard/editor/corrections", label: "Corrections", icon: FilePenLine },
   { href: "/dashboard/editor/manuscripts", label: "Manuscripts", icon: FileText },
 ] as const;
 
