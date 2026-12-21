@@ -165,7 +165,7 @@ describe("POST /api/ethics/assist", () => {
 describe("GET /api/ethics/entitlements", () => {
   it("is for the PubliMentor team only", async () => {
     mocks.prisma.user.findUnique.mockResolvedValue({ email: "customer@example.test" });
-    const response = await listEntitlements(new Request("http://localhost/api/ethics/entitlements"));
+    const response = await listEntitlements();
     expect(response.status).toBe(403);
     expect(mocks.prisma.productEntitlement.findMany).not.toHaveBeenCalled();
   });
