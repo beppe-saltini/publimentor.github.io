@@ -12,7 +12,9 @@ import { NextResponse } from "next/server";
  * CSP policy allows 'unsafe-inline' for scripts because Next.js
  * hydration requires it. 'unsafe-eval' is only allowed in development
  * for Turbopack hot-reload — it is stripped automatically
- * in production builds.
+ * in production builds. 'wasm-unsafe-eval' lets the Ethics checks start
+ * OpenCV (WebAssembly, served from /vendor/ethics) for the image comparison;
+ * it permits compiling WebAssembly only, not eval().
  */
 export const SECURITY_HEADERS: Record<string, string> = {
   "X-Content-Type-Options": "nosniff",
@@ -24,7 +26,7 @@ export const SECURITY_HEADERS: Record<string, string> = {
     "default-src 'self'",
     process.env.NODE_ENV === "development"
       ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
-      : "script-src 'self' 'unsafe-inline'",
+      : "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: https:",
     "font-src 'self'",

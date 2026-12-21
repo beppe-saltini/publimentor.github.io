@@ -15,6 +15,8 @@ const eslintConfig = defineConfig([
     // CommonJS tooling outside the app
     ".claude/**",
     "scripts/**",
+    // Browser libraries copied from node_modules at build time (scripts/copy-ethics-vendor.js)
+    "public/vendor/**",
   ]),
 ]);
 

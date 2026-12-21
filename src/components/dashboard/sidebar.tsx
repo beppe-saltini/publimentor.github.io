@@ -14,6 +14,7 @@ import {
   AlertTriangle,
   CheckSquare,
   Shield,
+  ShieldCheck,
   Upload,
   X,
   Wrench,
@@ -47,6 +48,7 @@ function SidebarContent({ onClose }: SidebarProps) {
     { href: "/dashboard/tools/coi", label: "COI Screening", icon: AlertTriangle },
     { href: "/dashboard/tools/integrity", label: "Integrity Check", icon: Shield },
     { href: "/dashboard/tools/format", label: "Format Check", icon: CheckSquare },
+    { href: "/dashboard/tools/ethics", label: "Ethics Checks", icon: ShieldCheck },
   ];
 
   const journalNavItems = journalSlug
@@ -57,6 +59,7 @@ function SidebarContent({ onClose }: SidebarProps) {
         { href: `/dashboard/journals/${journalSlug}/coi`, label: "COI Screening", icon: AlertTriangle },
         { href: `/dashboard/journals/${journalSlug}/integrity`, label: "Integrity Screening", icon: Shield },
         { href: `/dashboard/journals/${journalSlug}/format`, label: "Format Check", icon: CheckSquare },
+        { href: `/dashboard/journals/${journalSlug}/ethics`, label: "Ethics Checks", icon: ShieldCheck },
         { href: `/dashboard/journals/${journalSlug}/members`, label: "Members", icon: Users },
         { href: `/dashboard/journals/${journalSlug}/settings`, label: "Settings", icon: Settings },
       ]
