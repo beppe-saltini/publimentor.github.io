@@ -997,3 +997,56 @@ model BetaCode {
 
   @@map("beta_codes")
 }
+
+// ============================================================
+// PRODUCT ENTITLEMENTS - which paid products an account can use
+// ============================================================
+
+// One row per sale or grant of a product that is sold on its own. Held either by
+// one user or by a publisher (then every member of the publisher and of its
+// journals is covered). FK-free like FormatCheckReport: a grant is a billing
+// record and must survive the deletion of the user or publisher it was made to.
+// Mirrors prisma/migrations/add_product_entitlement_ethics_report.sql.
+model ProductEntitlement {
+  id             String    @id @default(cuid())
+  product        String // "ethics" today; the table is product-neutral
+  userId         String? // Holder when sold to one person
+  publisherId    String? // Holder when sold to a publisher
+  plan           String    @default("standard") // Free-text plan name shown to the holder
+  status         String    @default("active") // active | suspended | cancelled
+  startsAt       DateTime  @default(now())
+  expiresAt      DateTime? // null = no end date
+  checksPerMonth Int? // Monthly allowance of checks; null = unlimited
+  externalRef    String? // Invoice number or payment-provider subscription id
+  note           String?   @db.Text
+  grantedById    String
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([product, userId])
+  @@index([product, publisherId])
+}
+
+// A run of the Ethics checks. The uploaded files are read in the browser and are
+// never stored; this row keeps the findings (with small evidence pictures).
+model EthicsCheckReport {
+  id            String    @id @default(cuid())
+  mode          String // pre (before submission) | inv (investigation)
+  title         String
+  status        String    @default("running") // running | complete | deleted (findings removed, row kept for metering)
+  journalId     String?
+  manuscriptId  String?
+  entitlementId String? // The grant this run was counted against (null for superusers)
+  engineVersion String
+  summary       Json? // Record<CheckId, { status, flags, looks }>
+  report        Json? // EthicsReport (src/lib/ethics/types.ts)
+  files         Json // [{ name, size, role }]
+  assistedCalls Int       @default(0) // Claude requests made for this run
+  checkedById   String
+  checkedAt     DateTime  @default(now())
+  completedAt   DateTime?
+
+  @@index([checkedById, checkedAt])
+  @@index([entitlementId, checkedAt])
+  @@index([journalId])
+}

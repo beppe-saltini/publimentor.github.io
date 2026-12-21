@@ -56,3 +56,6 @@ uploads/*
 cookies.txt
 *.cookie
 *.cookies
+
+# browser libraries copied from node_modules by scripts/copy-ethics-vendor.js
+/public/vendor/
