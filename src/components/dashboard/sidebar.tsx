@@ -15,6 +15,7 @@ import {
   CheckSquare,
   Shield,
   ShieldCheck,
+  FilePenLine,
   Upload,
   X,
   Wrench,
@@ -49,6 +50,7 @@ function SidebarContent({ onClose }: SidebarProps) {
     { href: "/dashboard/tools/integrity", label: "Integrity Check", icon: Shield },
     { href: "/dashboard/tools/format", label: "Format Check", icon: CheckSquare },
     { href: "/dashboard/tools/ethics", label: "Ethics Checks", icon: ShieldCheck },
+    { href: "/dashboard/tools/corrections", label: "Correction Desk", icon: FilePenLine },
   ];
 
   const journalNavItems = journalSlug

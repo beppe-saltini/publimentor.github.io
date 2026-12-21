@@ -69,6 +69,13 @@ export function useEthicsCheck(journalSlug?: string) {
   const [loadingReports, setLoadingReports] = useState(false);
   const runningRef = useRef(false);
 
+  // A link from the Correction Desk opens the page in the matching mode (?mode=inv or ?mode=pre).
+  useEffect(() => {
+    const asked = new URLSearchParams(window.location.search).get("mode");
+    // The link's query is only known in the browser, after the first render.
+    if (asked === "inv" || asked === "pre") setMode(asked);
+  }, []);
+
   const loadAccess = useCallback(async () => {
     try {
       setAccess(await ethicsFetch<NonNullable<AccessState>>("/api/ethics/access"));
