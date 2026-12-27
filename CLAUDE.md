@@ -95,3 +95,5 @@ To revoke Claude's push access: GitHub → repository → Settings → Deploy ke
   journal" and "Journals and research teams built to last".
 - 2026-10-05 — Tester feedback: the Scientific writing course row had nothing to open, so it now carries a
   "Details on request" link to the contact section.
+- 2026-12-27 — Two testimonials added (Li Yu, Vita Migrasome; a Research Integrity consultation client), as a
+  two-column row under the first two. Chinese versions translated by Claude.
