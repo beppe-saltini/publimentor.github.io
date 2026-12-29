@@ -17,7 +17,7 @@ git config --get user.email >/dev/null 2>&1 || G+=(-c "user.email=beppe@Giuseppe
 export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh} -i '$KEY' -o IdentitiesOnly=yes -o 'UserKnownHostsFile=\"$KNOWN\"' -o StrictHostKeyChecking=yes"
 
 # Pages that build.py generates: rollback and fast-forward may overwrite these freely.
-GENERATED=(index.html newsletter.html newsletter/building-the-home-for-a-field.html newsletter/open-access-invoice-arrived.html sitemap.xml robots.txt)
+GENERATED=(index.html journal-launch.html research-integrity.html grant-writing-training.html peer-reviewer-finder.html simona-fiorani.html newsletter.html newsletter/building-the-home-for-a-field.html newsletter/open-access-invoice-arrived.html sitemap.xml robots.txt)
 
 SANDBOX=0
 case "$REPO" in "$HOME"/mnt/*) SANDBOX=1 ;; esac

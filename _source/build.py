@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds the PubliMentor website (www.publimentor.com) from _source/ into the repository root.
 
-    python3 _source/build.py            # writes index.html, newsletter.html, newsletter/*.html, sitemap.xml, robots.txt
+    python3 _source/build.py            # writes index.html, the service pages, newsletter.html, newsletter/*.html, sitemap.xml, robots.txt
 
 Everything the pages need (fonts, pictures, icons, styles, script) is inlined, so each page is a
 single self-contained file. Only the two full-size sample slides in assets/training/ are linked.
@@ -240,7 +240,7 @@ def render(body_tpl, ctx):
     return out, sprite, zh, missing
 
 
-def page(title, description, canonical, body_tpl, ctx, fonts, home=False):
+def page(title, description, canonical, body_tpl, ctx, fonts, home=False, slide=False, schema=None):
     body, sprite, zh, missing = render(body_tpl, ctx)
     zh_json = json.dumps(zh, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
     js = JS.replace('/*__ZH_DICT__*/{}', zh_json)
@@ -266,7 +266,11 @@ def page(title, description, canonical, body_tpl, ctx, fonts, home=False):
         % (html.escape(title, quote=False), html.escape(description), canonical,
            html.escape(title), html.escape(description), canonical, FAVICON)
     )
-    root_vars = ':root{--emblem:url(%s)%s}' % (EMBLEM_XL if home else EMBLEM, (';--slide3s:url(%s)' % SLIDE_SMALL) if home else '')
+    if schema:                                    # what the page describes, for search engines
+        head += '  <script type="application/ld+json">%s</script>\n' % json.dumps(
+            dict({'@context': 'https://schema.org', 'description': description, 'mainEntityOfPage': canonical}, **schema),
+            ensure_ascii=False).replace('</', '<\\/')
+    root_vars = ':root{--emblem:url(%s)%s}' % (EMBLEM_XL if home else EMBLEM, (';--slide3s:url(%s)' % SLIDE_SMALL) if home or slide else '')
     style = '  <style>\n%s\n%s\n%s\n  </style>\n' % (root_vars, FONTS[fonts], CSS)
     style += ('  <noscript><style>@media (max-width:1240px){.menu-btn{display:none}.header-inner{flex-wrap:wrap}'
               '.header-panel{position:static;display:flex;padding:0 0 16px;border:0;box-shadow:none;background:none}}</style></noscript>\n')
@@ -300,6 +304,16 @@ ctx = {'home': 'index.html', 'newsletter': 'newsletter.html', 'newsletter_curren
 doc, report['newsletter.html'] = page(p['title'], p['description'], base + 'newsletter.html', read('templates', 'newsletter.body.html'), ctx, 'display')
 write('newsletter.html', doc)
 
+# The service pages and Simona's profile: every other entry in site.json's "pages".
+SERVICE_PAGES = [f for f in SITE['pages'] if f not in ('index.html', 'newsletter.html')]
+for f in SERVICE_PAGES:
+    p = SITE['pages'][f]
+    body = read('templates', p['template'] + '.body.html')
+    ctx = {'home': 'index.html', 'newsletter': 'newsletter.html', 'newsletter_current': '',
+           'footer_home': '<a href="index.html" data-i18n="ui.home"></a>\n      '}
+    doc, report[f] = page(p['title'], p['description'], base + f, body, ctx, 'display', slide='art-slide' in body, schema=p.get('schema'))
+    write(f, doc)
+
 for a in SITE['articles']:
     ctx = {'home': '../index.html', 'newsletter': '../newsletter.html', 'newsletter_current': ' aria-current="page"',
            'footer_home': '<a href="../index.html" data-i18n="ui.home"></a>\n      '}
@@ -311,7 +325,7 @@ for a in SITE['articles']:
     write(a['file'], doc)
 
 # For search engines: the list of pages, and a robots.txt that allows every crawler and points to it.
-page_urls = [base, base + 'newsletter.html'] + [base + a['file'] for a in SITE['articles']]
+page_urls = [base] + [base + f for f in SERVICE_PAGES] + [base + 'newsletter.html'] + [base + a['file'] for a in SITE['articles']]
 write('sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
       + ''.join('  <url><loc>%s</loc></url>\n' % html.escape(u) for u in page_urls) + '</urlset>\n')
 write('robots.txt', 'User-agent: *\nAllow: /\n\nSitemap: %ssitemap.xml\n' % base)
