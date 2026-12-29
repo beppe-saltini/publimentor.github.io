@@ -4,13 +4,13 @@
 #   _source/tools/deploy.sh "What changed"            # from the repository, or from Claude's sandbox on the Mac
 #
 # Pushes over SSH with the deploy key in ../.deploy (next to the repository, outside git). Works from
-# Terminal on the Mac too. Only the website files are committed: the four pages, _source, CLAUDE.md, _config.yml.
+# Terminal on the Mac too. Only the website files are committed: the four pages, sitemap.xml, robots.txt, _source, CLAUDE.md, _config.yml.
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 KEY="$REPO/../.deploy/id_ed25519"
 KNOWN="$REPO/../.deploy/known_hosts"
 REMOTE="${PUBLIMENTOR_REMOTE:-git@github.com:beppe-saltini/publimentor.github.io.git}"
-FILES=(index.html newsletter.html newsletter/building-the-home-for-a-field.html newsletter/open-access-invoice-arrived.html _source CLAUDE.md _config.yml)
+FILES=(index.html newsletter.html newsletter/building-the-home-for-a-field.html newsletter/open-access-invoice-arrived.html sitemap.xml robots.txt _source CLAUDE.md _config.yml)
 MSG="${1:-Update website}"
 
 main() {

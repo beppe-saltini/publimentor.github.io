@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds the PubliMentor website (www.publimentor.com) from _source/ into the repository root.
 
-    python3 _source/build.py            # writes index.html, newsletter.html, newsletter/*.html
+    python3 _source/build.py            # writes index.html, newsletter.html, newsletter/*.html, sitemap.xml, robots.txt
 
 Everything the pages need (fonts, pictures, icons, styles, script) is inlined, so each page is a
 single self-contained file. Only the two full-size sample slides in assets/training/ are linked.
@@ -309,6 +309,12 @@ for a in SITE['articles']:
     ctx['article_cover'] = '[[include:%s]]' % a['cover']
     doc, report[a['file']] = page(a['title'], a['description'], base + a['file'], read('templates', 'article.body.html'), ctx, 'text')
     write(a['file'], doc)
+
+# For search engines: the list of pages, and a robots.txt that allows every crawler and points to it.
+page_urls = [base, base + 'newsletter.html'] + [base + a['file'] for a in SITE['articles']]
+write('sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+      + ''.join('  <url><loc>%s</loc></url>\n' % html.escape(u) for u in page_urls) + '</urlset>\n')
+write('robots.txt', 'User-agent: *\nAllow: /\n\nSitemap: %ssitemap.xml\n' % base)
 
 print()
 for name, missing in report.items():

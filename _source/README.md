@@ -6,7 +6,7 @@ underscore so GitHub Pages leaves it out of the published site.
 ## Build, check, deploy
 
 ```
-python3 _source/build.py            # writes index.html, newsletter.html, newsletter/*.html into the repo root
+python3 _source/build.py            # writes the pages, sitemap.xml and robots.txt into the repo root
 python3 _source/check.py            # confirms the pages match _source, links resolve, strings exist
 _source/tools/deploy.sh "message"   # fetch → build → check → commit → push to main (GitHub Pages)
 _source/tools/rollback.sh [commit]  # publish the pages as they were before the latest commit (or at a given commit)

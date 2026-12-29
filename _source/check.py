@@ -14,6 +14,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(ROOT)
 SITE_DIR = os.environ.get('PUBLIMENTOR_OUT', REPO)
 PAGES = ['index.html', 'newsletter.html'] + [a['file'] for a in json.load(open(os.path.join(ROOT, 'content', 'site.json'), encoding='utf-8'))['articles']]
+GENERATED = PAGES + ['sitemap.xml', 'robots.txt']
 
 problems, notes = [], []
 
@@ -28,7 +29,7 @@ with tempfile.TemporaryDirectory() as tmp:
     if r.returncode != 0:
         problem('build.py failed:\n' + r.stdout + r.stderr)
     else:
-        for p in PAGES:
+        for p in GENERATED:
             a, b = os.path.join(tmp, p), os.path.join(SITE_DIR, p)
             if not os.path.exists(b):
                 problem('%s is missing — run: python3 _source/build.py' % p)
