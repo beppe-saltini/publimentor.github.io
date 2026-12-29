@@ -98,3 +98,6 @@ To revoke Claude's push access: GitHub → repository → Settings → Deploy ke
 - 2026-12-27 — Two testimonials added (Li Yu, Vita Migrasome; a Research Integrity consultation client), as a
   two-column row under the first two. Chinese versions translated by Claude.
 - 2026-12-27 — Testimonial taglines made uniform at the owner's request: "Ph.D." (not "PhD") and no closing full stop.
+- 2026-12-29 — Testimonial added (Lin Deng, Ph.D., Shenzhen Bay Laboratory) between Li Yu and the Research Integrity
+  client; that row now has three columns. Chinese version translated by Claude; 邓麟 is the spelling on the
+  laboratory's own website.
