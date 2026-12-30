@@ -104,3 +104,6 @@ To revoke Claude's push access: GitHub → repository → Settings → Deploy ke
 - 2026-12-30 — Four service pages and a profile of Simona added for search visibility (previous site: e54d160). Homepage, menu and footer stay as they were apart from one small link per section to its page. English
   drafted and Chinese translated by Claude; index criteria and COPE summary taken from the official pages in December
   2026 and need re-checking from time to time.
+- 2026-12-30 — Structured data (JSON-LD) on every page: business, Simona, services, breadcrumbs, articles, and the existing
+  "Common questions". Testimonials are deliberately not marked up as reviews: Google excludes reviews a business publishes about
+  itself. robots.txt now names the OpenAI, Anthropic and Perplexity crawlers. Nothing visible changed (previous site: 2aaad01).
