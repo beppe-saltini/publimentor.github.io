@@ -240,7 +240,51 @@ def render(body_tpl, ctx):
     return out, sprite, zh, missing
 
 
-def page(title, description, canonical, body_tpl, ctx, fonts, home=False, slide=False, schema=None):
+# --------------------------------------------------------------------------
+# Structured data (JSON-LD): tells search engines and AI assistants what each page describes.
+# It is invisible, and only repeats what the pages already say. The organisation and Simona are
+# described once, under a fixed @id, and every page points to that same @id.
+# --------------------------------------------------------------------------
+ORG_ID, PERSON_ID, SITE_ID = (SITE['site_url'] + x for x in ('#organization', 'simona-fiorani.html#person', '#website'))
+ORG_REF = {'@type': 'Organization', '@id': ORG_ID, 'name': 'PubliMentor', 'url': SITE['site_url']}
+PERSON_REF = {'@type': 'Person', '@id': PERSON_ID, 'name': 'Simona Fiorani', 'url': SITE['site_url'] + 'simona-fiorani.html'}
+
+
+def json_ld(canonical, title, description, body_tpl, schema, page_type='WebPage'):
+    """The page itself, the breadcrumb, what the page is about (schema) and its questions and answers."""
+    home = SITE['site_url']
+    web = {'@type': page_type, '@id': canonical + '#webpage', 'url': canonical, 'name': title, 'description': description,
+           'inLanguage': 'en', 'isPartOf': {'@id': SITE_ID}, 'publisher': {'@id': ORG_ID}}
+    graph = [web]
+    if canonical == home:
+        web['about'] = {'@id': ORG_ID}
+        graph += [{'@type': 'WebSite', '@id': SITE_ID, 'url': home, 'name': 'PubliMentor', 'publisher': {'@id': ORG_ID}},
+                  dict(ORG_REF, email=SITE['email'], founder=PERSON_REF, **SITE['organization'])]
+    else:
+        graph += [{'@type': 'WebSite', '@id': SITE_ID, 'url': home, 'name': 'PubliMentor'}, ORG_REF]
+        trail = [('PubliMentor', home)]
+        if '/newsletter/' in canonical:
+            trail.append((EN['arch.title'], home + 'newsletter.html'))
+        trail.append((title.split(' — ')[0], canonical))
+        web['breadcrumb'] = {'@id': canonical + '#breadcrumb'}
+        graph.append({'@type': 'BreadcrumbList', '@id': canonical + '#breadcrumb', 'itemListElement': [
+            {'@type': 'ListItem', 'position': i, 'name': n, 'item': u} for i, (n, u) in enumerate(trail, 1)]})
+    if schema:
+        main = dict(schema)
+        main.setdefault('@id', canonical + '#main')
+        main.setdefault('url', canonical)
+        main.setdefault('description', description)
+        web['mainEntity'] = {'@id': main['@id']}
+        graph.append(main)
+    questions = [(EN[q], EN[q.replace('.q', '.a')]) for q in re.findall(r'data-i18n="(\w+\.q\d+)"', body_tpl)]
+    if questions:                                 # the "Common questions" block, word for word
+        graph.append({'@type': 'FAQPage', '@id': canonical + '#faq', 'isPartOf': {'@id': canonical + '#webpage'}, 'inLanguage': 'en',
+                      'mainEntity': [{'@type': 'Question', 'name': q, 'acceptedAnswer': {'@type': 'Answer', 'text': a}} for q, a in questions]})
+    return '  <script type="application/ld+json">%s</script>\n' % json.dumps(
+        {'@context': 'https://schema.org', '@graph': graph}, ensure_ascii=False).replace('</', '<\\/')
+
+
+def page(title, description, canonical, body_tpl, ctx, fonts, home=False, slide=False, schema=None, page_type='WebPage'):
     body, sprite, zh, missing = render(body_tpl, ctx)
     zh_json = json.dumps(zh, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
     js = JS.replace('/*__ZH_DICT__*/{}', zh_json)
@@ -266,10 +310,7 @@ def page(title, description, canonical, body_tpl, ctx, fonts, home=False, slide=
         % (html.escape(title, quote=False), html.escape(description), canonical,
            html.escape(title), html.escape(description), canonical, FAVICON)
     )
-    if schema:                                    # what the page describes, for search engines
-        head += '  <script type="application/ld+json">%s</script>\n' % json.dumps(
-            dict({'@context': 'https://schema.org', 'description': description, 'mainEntityOfPage': canonical}, **schema),
-            ensure_ascii=False).replace('</', '<\\/')
+    head += json_ld(canonical, title, description, body_tpl, schema, page_type)
     root_vars = ':root{--emblem:url(%s)%s}' % (EMBLEM_XL if home else EMBLEM, (';--slide3s:url(%s)' % SLIDE_SMALL) if home or slide else '')
     style = '  <style>\n%s\n%s\n%s\n  </style>\n' % (root_vars, FONTS[fonts], CSS)
     style += ('  <noscript><style>@media (max-width:1240px){.menu-btn{display:none}.header-inner{flex-wrap:wrap}'
@@ -301,7 +342,7 @@ write('index.html', doc)
 p = SITE['pages']['newsletter.html']
 ctx = {'home': 'index.html', 'newsletter': 'newsletter.html', 'newsletter_current': ' aria-current="page"',
        'footer_home': '<a href="index.html" data-i18n="ui.home"></a>\n      '}
-doc, report['newsletter.html'] = page(p['title'], p['description'], base + 'newsletter.html', read('templates', 'newsletter.body.html'), ctx, 'display')
+doc, report['newsletter.html'] = page(p['title'], p['description'], base + 'newsletter.html', read('templates', 'newsletter.body.html'), ctx, 'display', page_type='CollectionPage')
 write('newsletter.html', doc)
 
 # The service pages and Simona's profile: every other entry in site.json's "pages".
@@ -311,7 +352,7 @@ for f in SERVICE_PAGES:
     body = read('templates', p['template'] + '.body.html')
     ctx = {'home': 'index.html', 'newsletter': 'newsletter.html', 'newsletter_current': '',
            'footer_home': '<a href="index.html" data-i18n="ui.home"></a>\n      '}
-    doc, report[f] = page(p['title'], p['description'], base + f, body, ctx, 'display', slide='art-slide' in body, schema=p.get('schema'))
+    doc, report[f] = page(p['title'], p['description'], base + f, body, ctx, 'display', slide='art-slide' in body, schema=p.get('schema'), page_type=p.get('page_type', 'WebPage'))
     write(f, doc)
 
 for a in SITE['articles']:
@@ -321,14 +362,21 @@ for a in SITE['articles']:
     ctx['article_body'] = indent(read('content', 'articles', a['slug'] + '.body.html'), 10)
     ctx['article_back'] = '<span data-i18n="ui.back"></span>'
     ctx['article_cover'] = '[[include:%s]]' % a['cover']
-    doc, report[a['file']] = page(a['title'], a['description'], base + a['file'], read('templates', 'article.body.html'), ctx, 'text')
+    schema = {'@type': 'Article', 'headline': a['title'].split(' — ')[0], 'datePublished': a['published'], 'inLanguage': 'en',
+              'author': ORG_REF, 'publisher': {'@id': ORG_ID}, 'mainEntityOfPage': {'@id': base + a['file'] + '#webpage'}}
+    doc, report[a['file']] = page(a['title'], a['description'], base + a['file'], read('templates', 'article.body.html'), ctx, 'text', schema=schema)
     write(a['file'], doc)
 
-# For search engines: the list of pages, and a robots.txt that allows every crawler and points to it.
+# For search engines: the list of pages, and a robots.txt that allows every crawler (AI assistants by name) and points to it.
 page_urls = [base] + [base + f for f in SERVICE_PAGES] + [base + 'newsletter.html'] + [base + a['file'] for a in SITE['articles']]
 write('sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
       + ''.join('  <url><loc>%s</loc></url>\n' % html.escape(u) for u in page_urls) + '</urlset>\n')
-write('robots.txt', 'User-agent: *\nAllow: /\n\nSitemap: %ssitemap.xml\n' % base)
+AI_CRAWLERS = [('ChatGPT (OpenAI)', ['OAI-SearchBot', 'ChatGPT-User', 'GPTBot']),
+               ('Claude (Anthropic)', ['Claude-SearchBot', 'Claude-User', 'ClaudeBot']),
+               ('Perplexity', ['PerplexityBot', 'Perplexity-User'])]
+write('robots.txt', '# Every crawler is welcome, search engines and AI assistants alike.\nUser-agent: *\nAllow: /\n\n'
+      + ''.join('# %s\n%sAllow: /\n\n' % (who, ''.join('User-agent: %s\n' % b for b in bots)) for who, bots in AI_CRAWLERS)
+      + 'Sitemap: %ssitemap.xml\n' % base)
 
 print()
 for name, missing in report.items():

@@ -1,5 +1,16 @@
 {
  "site_url": "https://www.publimentor.com/",
+ "organization": {
+  "description": "Publishing consultancy that helps authors, editors, publishers and research institutions with journal launch and indexation, research integrity, peer review and grant writing training.",
+  "address": {"@type": "PostalAddress", "addressCountry": "GB"},
+  "areaServed": "Worldwide",
+  "knowsAbout": ["Journal launch and indexation", "Research integrity", "Publication ethics", "Peer review", "Grant writing", "Scientific writing"],
+  "makesOffer": [
+   {"@type": "Offer", "itemOffered": {"@id": "https://www.publimentor.com/journal-launch.html#main", "@type": "Service", "name": "Journal launch and indexation consulting", "url": "https://www.publimentor.com/journal-launch.html"}},
+   {"@type": "Offer", "itemOffered": {"@id": "https://www.publimentor.com/research-integrity.html#main", "@type": "Service", "name": "Research integrity and publication ethics consulting", "url": "https://www.publimentor.com/research-integrity.html"}},
+   {"@type": "Offer", "itemOffered": {"@id": "https://www.publimentor.com/grant-writing-training.html#main", "@type": "Service", "name": "Grant writing training", "url": "https://www.publimentor.com/grant-writing-training.html"}}
+  ]
+ },
  "ga_id": "G-12447WP84S",
  "email": "simona.fiorani@publimentor.com",
  "copyright": "© 2026 PubliMentor. All rights reserved. v06",
@@ -30,37 +41,39 @@
    "template": "journal-launch",
    "title": "Journal Launch and Indexation Consulting — PubliMentor",
    "description": "Consulting for universities, institutes and societies starting or growing a journal: feasibility, scope, editorial board, and preparation for DOAJ, Scopus, Web of Science, PMC and MEDLINE.",
-   "schema": {"@type": "Service", "name": "Journal launch and indexation consulting", "serviceType": "Journal publishing consultancy", "provider": {"@type": "Organization", "name": "PubliMentor", "url": "https://www.publimentor.com/"}, "areaServed": "Worldwide", "audience": {"@type": "Audience", "audienceType": "Universities, research institutes and learned societies"}}
+   "schema": {"@type": "Service", "name": "Journal launch and indexation consulting", "serviceType": "Journal publishing consultancy", "provider": {"@id": "https://www.publimentor.com/#organization"}, "areaServed": "Worldwide", "audience": {"@type": "Audience", "audienceType": "Universities, research institutes and learned societies"}}
   },
   "research-integrity.html": {
    "template": "research-integrity",
    "title": "Research Integrity and Publication Ethics Consulting — PubliMentor",
    "description": "Independent, COPE-aligned advice on misconduct cases, corrections, expressions of concern, retractions and journal ethics policies.",
-   "schema": {"@type": "Service", "name": "Research integrity and publication ethics consulting", "serviceType": "Research integrity consultancy", "provider": {"@type": "Organization", "name": "PubliMentor", "url": "https://www.publimentor.com/"}, "areaServed": "Worldwide", "audience": {"@type": "Audience", "audienceType": "Journals, publishers, research institutions and authors"}}
+   "schema": {"@type": "Service", "name": "Research integrity and publication ethics consulting", "serviceType": "Research integrity consultancy", "provider": {"@id": "https://www.publimentor.com/#organization"}, "areaServed": "Worldwide", "audience": {"@type": "Audience", "audienceType": "Journals, publishers, research institutions and authors"}}
   },
   "grant-writing-training.html": {
    "template": "grant-writing-training",
    "title": "Grant Writing Training for NIH, UK and European Funders — PubliMentor",
    "description": "Interactive grant writing courses for researchers and institutions, with separate versions for NIH and for ERC, Horizon Europe, UKRI, Wellcome and NIHR applications.",
-   "schema": {"@type": "Service", "name": "Grant writing training", "serviceType": "Grant writing courses", "provider": {"@type": "Organization", "name": "PubliMentor", "url": "https://www.publimentor.com/"}, "areaServed": "Worldwide", "audience": {"@type": "Audience", "audienceType": "Researchers, clinicians and research institutions"}}
+   "schema": {"@type": "Service", "name": "Grant writing training", "serviceType": "Grant writing courses", "provider": {"@id": "https://www.publimentor.com/#organization"}, "areaServed": "Worldwide", "audience": {"@type": "Audience", "audienceType": "Researchers, clinicians and research institutions"}}
   },
   "peer-reviewer-finder.html": {
    "template": "peer-reviewer-finder",
    "title": "Peer Reviewer Finder and Conflict-of-Interest Checks — PubliMentor App",
    "description": "Software for journal editors: find suitable peer reviewers through PubMed and OpenAlex, check co-authorship conflicts of interest, and track manuscripts.",
-   "schema": {"@type": "WebApplication", "name": "PubliMentor App", "url": "https://app.publimentor.com", "applicationCategory": "BusinessApplication", "operatingSystem": "Web browser", "publisher": {"@type": "Organization", "name": "PubliMentor", "url": "https://www.publimentor.com/"}}
+   "schema": {"@type": "WebApplication", "name": "PubliMentor App", "url": "https://app.publimentor.com", "applicationCategory": "BusinessApplication", "operatingSystem": "Web browser", "publisher": {"@id": "https://www.publimentor.com/#organization"}}
   },
   "simona-fiorani.html": {
    "template": "simona-fiorani",
+   "page_type": "ProfilePage",
    "title": "Simona Fiorani, PhD — Founder of PubliMentor",
    "description": "Simona Fiorani founded PubliMentor. She was launching Editor in Chief of iScience, team leader at Nature Communications and senior editor at Nature Cell Biology.",
-   "schema": {"@type": "Person", "name": "Simona Fiorani", "honorificSuffix": "PhD", "jobTitle": "Founder", "worksFor": {"@type": "Organization", "name": "PubliMentor", "url": "https://www.publimentor.com/"}, "url": "https://www.publimentor.com/simona-fiorani.html", "knowsAbout": ["Journal launch and indexation", "Research integrity", "Publication ethics", "Peer review", "Grant writing"], "sameAs": ["https://researcheracademy.elsevier.com/node/2282"]}
+   "schema": {"@type": "Person", "@id": "https://www.publimentor.com/simona-fiorani.html#person", "name": "Simona Fiorani", "honorificSuffix": "PhD", "jobTitle": "Founder", "worksFor": {"@id": "https://www.publimentor.com/#organization"}, "url": "https://www.publimentor.com/simona-fiorani.html", "knowsAbout": ["Journal launch and indexation", "Research integrity", "Publication ethics", "Peer review", "Grant writing"], "sameAs": ["https://researcheracademy.elsevier.com/node/2282"]}
   }
  },
  "articles": [
   {
    "file": "newsletter/building-the-home-for-a-field.html",
    "slug": "building-the-home-for-a-field",
+   "published": "2026-09-04",
    "cover": "art-cover-migrasome",
    "title": "Building the home for a field: a conversation with Dr. Li Yu — PubliMentor",
    "description": "Dr. Li Yu, discoverer of the migrasome and founding Editor-in-Chief of Vita Migrasome, on why a young field needs its own journal, editorial independence, and the next five years."
@@ -68,6 +81,7 @@
   {
    "file": "newsletter/open-access-invoice-arrived.html",
    "slug": "open-access-invoice-arrived",
+   "published": "2026-06-29",
    "cover": "art-cover-oa",
    "title": "Open access didn't fail. The invoice arrived. — PubliMentor",
    "description": "Cancer Research UK stops paying APCs, China builds home-grown OA journals, and who gets to define what replaces the paywall."
