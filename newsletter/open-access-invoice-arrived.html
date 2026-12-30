@@ -636,6 +636,32 @@ h1:lang(zh), h2:lang(zh), h3:lang(zh), h4:lang(zh),
 .index-chips li { padding: 5px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line-strong); font-size: .875rem; font-weight: 600; color: var(--brand); }
 #journals .cta-row { display: flex; flex-wrap: wrap; gap: 12px; }
 
+/* ---------- Service pages and profile ---------- */
+.crumb { margin-bottom: 18px; }
+.crumb a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.service-hero .cta-row { margin-top: 28px; }
+.service-art { width: clamp(260px, 30vw, 380px); }
+.service-art--card { width: clamp(240px, 26vw, 330px); }
+.service-art .ws-art { margin-top: 0; }
+.profile-photo { width: clamp(200px, 22vw, 290px); aspect-ratio: 1; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 6px var(--paper), 0 0 0 9px var(--mint), var(--shadow-sheet); }
+.role h3 { font-size: 1.5rem; line-height: 1.15; letter-spacing: -.01em; }
+.course h3 { font-size: 1.375rem; line-height: 1.25; letter-spacing: -.008em; }
+.course > summary:hover h3 { text-decoration: underline; text-decoration-color: var(--mint); text-decoration-thickness: 3px; text-underline-offset: 4px; }
+.course h3 ~ .chev { grid-row: 1; }
+.webinar h3 { font-family: var(--sans); font-size: 1.0625rem; font-weight: 600; line-height: 1.35; letter-spacing: 0; }
+.fact-rows > li { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: 10px clamp(20px, 3vw, 40px); padding: 24px 0; }
+.fact-rows h3 { font-size: 1.375rem; line-height: 1.2; letter-spacing: -.008em; }
+.fact-rows .role-links { margin-top: 10px; }
+.link-rows > li { padding: 18px 0; }
+.quote--wide { grid-column: 1 / -1; max-width: 52rem; }
+.quotes-more { margin-top: 32px; }
+.related { padding-block: clamp(36px, 5vw, 56px); background: var(--paper); }
+.related ul { display: flex; flex-wrap: wrap; gap: 14px 32px; margin-top: 20px; }
+@media (max-width: 720px) {
+  .fact-rows > li { grid-template-columns: minmax(0, 1fr); }
+  .profile-photo { margin: 9px; }
+}
+
   </style>
   <noscript><style>@media (max-width:1240px){.menu-btn{display:none}.header-inner{flex-wrap:wrap}.header-panel{position:static;display:flex;padding:0 0 16px;border:0;box-shadow:none;background:none}}</style></noscript>
 </head>

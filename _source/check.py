@@ -13,7 +13,8 @@ from html.parser import HTMLParser
 ROOT = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(ROOT)
 SITE_DIR = os.environ.get('PUBLIMENTOR_OUT', REPO)
-PAGES = ['index.html', 'newsletter.html'] + [a['file'] for a in json.load(open(os.path.join(ROOT, 'content', 'site.json'), encoding='utf-8'))['articles']]
+SITE = json.load(open(os.path.join(ROOT, 'content', 'site.json'), encoding='utf-8'))
+PAGES = list(SITE['pages']) + [a['file'] for a in SITE['articles']]
 GENERATED = PAGES + ['sitemap.xml', 'robots.txt']
 
 problems, notes = [], []
